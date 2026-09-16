@@ -48,6 +48,25 @@ async function init() {
   await loadConfig();
   updateUI();
   setupEventListeners();
+  checkUploadResult();
+}
+
+// Vérifier si un upload s'est terminé pendant que le popup était fermé
+async function checkUploadResult() {
+  const stored = await browser.storage.local.get('uploadResult');
+  if (!stored.uploadResult) return;
+  const { done, errors, timestamp } = stored.uploadResult;
+  // Ignorer les résultats de plus de 30 secondes
+  if (Date.now() - timestamp > 30000) {
+    await browser.storage.local.remove('uploadResult');
+    return;
+  }
+  await browser.storage.local.remove('uploadResult');
+  if (done > 0) {
+    showToast(`${done} fichier(s) uploadé(s)`, 'success');
+    loadFiles();
+    loadStorageInfo();
+  }
 }
 
 // Configurer les event listeners
@@ -332,7 +351,7 @@ function displayFiles(items, isSearchResult = false) {
     }
     
     return `
-      <div class="file-item ${folderClass} ${isCompressed ? 'compressed-file' : ''} ${isGridView ? 'grid-item' : ''}" data-path="${escapeHtml(item.path)}" data-type="${item.type}" ${item.parent_path ? `data-parent-path="${escapeHtml(item.parent_path)}"` : ''}>
+      <div class="file-item ${folderClass} ${isCompressed ? 'compressed-file' : ''} ${isGridView ? 'grid-item' : ''}" data-path="${escapeHtml(item.path)}" data-type="${item.type}" ${item.parent_path ? `data-parent-path="${escapeHtml(item.parent_path)}"` : ''} ${item.public_url ? `data-public-url="${escapeHtml(item.public_url)}"` : ''}>
         ${isGridView && previewImage ? `
           <div class="file-preview-wrapper">
             ${previewImage}
@@ -365,8 +384,8 @@ function displayFiles(items, isSearchResult = false) {
                 <path d="M8 6V4C8 3.46957 8.21071 2.96086 8.58579 2.58579C8.96086 2.21071 9.46957 2 10 2H14C14.5304 2 15.0391 2.21071 15.4142 2.58579C15.7893 2.96086 16 3.46957 16 4V6M19 6V20C19 20.5304 18.7893 21.0391 18.4142 21.4142C18.0391 21.7893 17.5304 22 17 22H7C6.46957 22 5.96086 21.7893 5.58579 21.4142C5.21071 21.0391 5 20.5304 5 20V6H19Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
             </button>
-            <!-- 2. Copier le path -->
-            <button class="file-action" data-path="${escapeHtml(item.path)}" data-action="copy" title="Copier le chemin">
+            <!-- 2. Copier l'URL publique -->
+            <button class="file-action" data-path="${escapeHtml(item.path)}" data-action="copy" data-public-url="${escapeHtml(item.public_url || '')}" title="Copier l'URL publique">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                 <path d="M5 15H4C2.89543 15 2 14.1046 2 13V4C2 2.89543 2.89543 2 4 2H13C14.1046 2 15 2.89543 15 4V5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -462,7 +481,7 @@ function displayFiles(items, isSearchResult = false) {
 
   // Event listeners pour les boutons
   document.querySelectorAll('.file-action').forEach(btn => {
-    btn.addEventListener('click', (e) => {
+    btn.addEventListener('click', async (e) => {
       e.stopPropagation();
       const path = btn.dataset.path;
       const action = btn.dataset.action;
@@ -476,7 +495,26 @@ function displayFiles(items, isSearchResult = false) {
       } else if (action === 'rename') {
         renameFile(path);
       } else if (action === 'copy') {
-        copyToClipboard(path);
+        const publicUrl = btn.dataset.publicUrl;
+        if (publicUrl) {
+          copyToClipboard(publicUrl, 'URL publique copiée !');
+        } else {
+          // Pas encore d'URL publique : la créer via /api/publish
+          try {
+            const r = await fetch(`${config.cloudUrl}/api/publish`, {
+              method: 'POST',
+              headers: { 'Authorization': `Bearer ${config.authToken}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ path })
+            });
+            if (r.ok) {
+              const d = await r.json();
+              copyToClipboard(d.public_url, 'URL publique créée et copiée !');
+              loadFiles();
+            } else {
+              copyToClipboard(path, 'Chemin copié');
+            }
+          } catch { copyToClipboard(path, 'Chemin copié'); }
+        }
       } else {
         injectFile(path);
       }
@@ -711,13 +749,13 @@ async function renameFile(path) {
   }
   
   try {
-    const response = await fetch(`${config.cloudUrl}/api/rename?path=${encodeURIComponent(path)}`, {
+    const response = await fetch(`${config.cloudUrl}/api/rename`, {
       method: 'PUT',
       headers: {
         'Authorization': `Bearer ${config.authToken}`,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({ new_name: newName.trim() })
+      body: JSON.stringify({ old_path: path, new_name: newName.trim() })
     });
     
     if (!response.ok) {
@@ -739,10 +777,10 @@ async function renameFile(path) {
 }
 
 // Copier dans le presse-papier avec toast discret
-async function copyToClipboard(text) {
+async function copyToClipboard(text, message = 'Copié !') {
   try {
     await navigator.clipboard.writeText(text);
-    showToast('Chemin copié', 'success');
+    showToast(message, 'success');
   } catch (err) {
     // Fallback pour les navigateurs qui ne supportent pas l'API Clipboard
     const textarea = document.createElement('textarea');
@@ -753,7 +791,7 @@ async function copyToClipboard(text) {
     textarea.select();
     try {
       document.execCommand('copy');
-      showToast('Chemin copié', 'success');
+      showToast(message, 'success');
     } catch (e) {
       showToast('Erreur lors de la copie', 'error');
     }
@@ -1177,7 +1215,7 @@ async function loadStorageInfo() {
 
     if (response.ok) {
       const data = await response.json();
-      const percent = data.storage.usage_percent || 0;
+      const percent = parseFloat(data.storage.usage_percent) || 0;
       storageProgress.style.width = `${Math.min(percent, 100)}%`;
       storagePercent.textContent = `${percent.toFixed(1)}%`;
     }
@@ -1314,10 +1352,191 @@ function logout() {
   updateUI();
 }
 
+// Uploader des fichiers vers le dossier courant
+async function uploadFiles(fileList) {
+  if (!config.cloudUrl || !config.authToken) {
+    showToast('Configurez le serveur d\'abord', 'error');
+    return;
+  }
+
+  const files = Array.from(fileList);
+  console.log('[upload] fichiers sélectionnés:', files.length, files.map(f => f.name));
+  if (files.length === 0) return;
+
+  let lastPublicUrl = null;
+  let successCount = 0;
+
+  for (const file of files) {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+
+    try {
+      console.log('[upload] envoi de', file.name, 'vers', config.cloudUrl);
+      const response = await fetch(
+        `${config.cloudUrl}/api/upload?path=${encodeURIComponent(currentPath || '')}`,
+        {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${config.authToken}` },
+          body: formData
+        }
+      );
+
+      console.log('[upload] réponse:', response.status, response.ok);
+      if (!response.ok) {
+        const err = await response.json();
+        showToast(`Erreur : ${err.error || 'upload échoué'}`, 'error');
+        continue;
+      }
+
+      const data = await response.json();
+      console.log('[upload] succès:', data);
+      // Créer automatiquement l'URL publique après upload
+      try {
+        const pubResp = await fetch(`${config.cloudUrl}/api/publish`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${config.authToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: data.path })
+        });
+        if (pubResp.ok) {
+          const pubData = await pubResp.json();
+          if (pubData.public_url) lastPublicUrl = pubData.public_url;
+        }
+      } catch {}
+      successCount++;
+    } catch (err) {
+      console.error('[upload] erreur:', err);
+      showToast(`Erreur : ${err.message}`, 'error');
+    }
+  }
+
+  if (successCount > 0) {
+    // Copier automatiquement l'URL publique du dernier fichier uploadé
+    if (lastPublicUrl) {
+      await copyToClipboard(lastPublicUrl, `${successCount} fichier(s) uploadé(s) — URL copiée !`);
+    } else {
+      showToast(`${successCount} fichier(s) uploadé(s)`, 'success');
+    }
+    loadFiles();
+    loadStorageInfo();
+  }
+}
+
 // Event listeners
 saveConfigBtn.addEventListener('click', saveConfig);
 syncBtn.addEventListener('click', sync);
 logoutBtn.addEventListener('click', logout);
+
+// Upload via le bouton dans le header → ouvre une fenêtre dédiée
+const uploadBtn = document.getElementById('upload-btn');
+if (uploadBtn) {
+  uploadBtn.addEventListener('click', async () => {
+    // Sauvegarder le dossier courant pour l'uploader
+    await browser.storage.local.set({ uploaderPath: currentPath || '' });
+    browser.windows.create({
+      url: browser.runtime.getURL('uploader.html'),
+      type: 'popup',
+      width: 360,
+      height: 230
+    });
+  });
+}
+
+// Upload par drag-and-drop sur la liste de fichiers
+const filesListEl = document.getElementById('files-list');
+if (filesListEl) {
+  filesListEl.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    filesListEl.classList.add('drag-over');
+  });
+  filesListEl.addEventListener('dragleave', () => {
+    filesListEl.classList.remove('drag-over');
+  });
+  filesListEl.addEventListener('drop', (e) => {
+    e.preventDefault();
+    filesListEl.classList.remove('drag-over');
+    if (e.dataTransfer.files.length > 0) {
+      uploadFiles(e.dataTransfer.files);
+    }
+  });
+}
+
+// ─── Suggestions IA ───────────────────────────────────────────────────────────
+
+const suggestBtn = document.getElementById('suggest-btn');
+const suggestionsPanel = document.getElementById('suggestions-panel');
+const suggestionsClose = document.getElementById('suggestions-close');
+const suggestionsLoading = document.getElementById('suggestions-loading');
+const suggestionsList = document.getElementById('suggestions-list');
+
+if (suggestBtn) {
+  suggestBtn.addEventListener('click', showSuggestions);
+}
+if (suggestionsClose) {
+  suggestionsClose.addEventListener('click', () => {
+    suggestionsPanel.classList.add('hidden');
+  });
+}
+
+async function showSuggestions() {
+  if (!config.cloudUrl || !config.authToken) return;
+
+  suggestionsPanel.classList.remove('hidden');
+  suggestionsLoading.classList.remove('hidden');
+  suggestionsList.innerHTML = '';
+
+  try {
+    // Capturer le contexte de la page active via content.js
+    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+    let context = { url: '', pageTitle: '', headings: [], uploadFields: [] };
+    try {
+      const resp = await browser.tabs.sendMessage(tab.id, { action: 'captureContext' });
+      if (resp?.success) context = resp.context;
+    } catch {}
+
+    const response = await fetch(`${config.cloudUrl}/api/suggest`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${config.authToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(context)
+    });
+
+    if (!response.ok) throw new Error(`Erreur ${response.status}`);
+    const data = await response.json();
+    const suggestions = data.suggestions || [];
+
+    if (suggestions.length === 0) {
+      suggestionsList.innerHTML = '<div class="suggestions-empty">Aucun fichier pertinent trouvé pour cette page.</div>';
+    } else {
+      suggestionsList.innerHTML = suggestions.map(s => `
+        <div class="suggestion-item">
+          <div class="suggestion-info">
+            <span class="suggestion-name">${escapeHtml(s.name)}</span>
+            <span class="suggestion-reason">${escapeHtml(s.reason)}</span>
+          </div>
+          <div class="suggestion-actions">
+            <span class="suggestion-score">${s.score}%</span>
+            <button class="btn btn-sm btn-primary suggestion-inject" data-path="${escapeHtml(s.path)}" title="Injecter dans le formulaire">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M5 12H19M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </div>
+      `).join('');
+
+      suggestionsList.querySelectorAll('.suggestion-inject').forEach(btn => {
+        btn.addEventListener('click', () => {
+          suggestionsPanel.classList.add('hidden');
+          injectFile(btn.dataset.path);
+        });
+      });
+    }
+  } catch (err) {
+    suggestionsList.innerHTML = `<div class="suggestions-empty">Erreur: ${escapeHtml(err.message)}</div>`;
+  } finally {
+    suggestionsLoading.classList.add('hidden');
+  }
+}
 
 // Initialiser au chargement
 init();

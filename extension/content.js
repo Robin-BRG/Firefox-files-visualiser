@@ -6,9 +6,44 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     injectFileIntoForm(message.file, message.blob)
       .then(result => sendResponse({ success: true, result }))
       .catch(error => sendResponse({ success: false, error: error.message }));
-    return true; // Indique une réponse asynchrone
+    return true;
+  }
+  if (message.action === 'captureContext') {
+    sendResponse({ success: true, context: capturePageContext() });
+    return true;
   }
 });
+
+// Capturer le contexte de la page pour la recommandation de fichiers
+function capturePageContext() {
+  // Signal 1+2 : champs upload + labels associés + contexte immédiat
+  const uploadFields = [...document.querySelectorAll('input[type="file"]')].map(el => {
+    const label = document.querySelector(`label[for="${el.id}"]`)?.innerText?.trim() ||
+                  el.closest('label')?.innerText?.trim() || '';
+    const parent = el.closest('fieldset, section, form, div');
+    const nearbyText = parent ? parent.innerText.slice(0, 400).replace(/\s+/g, ' ').trim() : '';
+    return {
+      id: el.id || '',
+      name: el.name || '',
+      accept: el.accept || '',
+      label,
+      nearbyText,
+    };
+  });
+
+  // Signal 3 : headings h1-h3
+  const headings = [...document.querySelectorAll('h1, h2, h3')]
+    .map(h => h.innerText.trim())
+    .filter(Boolean)
+    .slice(0, 5);
+
+  return {
+    url: location.href,
+    pageTitle: document.title,
+    headings,
+    uploadFields,
+  };
+}
 
 // Injecter un fichier dans un champ input[type="file"]
 async function injectFileIntoForm(fileInfo, base64Blob) {

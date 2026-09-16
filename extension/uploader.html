@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Upload</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #fff;
+      color: #111;
+      width: 340px;
+      padding: 20px;
+    }
+    h3 { font-size: 15px; margin-bottom: 14px; color: #111827; }
+    .drop-zone {
+      border: 2px dashed #d1d5db;
+      border-radius: 8px;
+      padding: 28px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: #6366f1;
+      background: #f5f3ff;
+    }
+    .drop-zone p { font-size: 13px; color: #6b7280; margin-top: 8px; }
+    .drop-zone svg { color: #9ca3af; }
+    input[type=file] { display: none; }
+    .status {
+      margin-top: 14px;
+      font-size: 13px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      display: none;
+    }
+    .status.success { background: #d1fae5; color: #065f46; display: block; }
+    .status.error   { background: #fee2e2; color: #991b1b; display: block; }
+    .status.info    { background: #e0e7ff; color: #3730a3; display: block; }
+    .progress {
+      margin-top: 14px;
+      height: 4px;
+      background: #e5e7eb;
+      border-radius: 2px;
+      overflow: hidden;
+      display: none;
+    }
+    .progress-bar {
+      height: 100%;
+      background: #6366f1;
+      width: 0%;
+      transition: width 0.3s;
+    }
+  </style>
+</head>
+<body>
+  <h3>Uploader un fichier</h3>
+  <div class="drop-zone" id="drop-zone">
+    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M21 15V19C21 20.1046 20.1046 21 19 21H5C3.89543 21 3 20.1046 3 19V15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <path d="M17 8L12 3L7 8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M12 3V15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+    <p>Glissez vos fichiers ici<br>ou cliquez pour sélectionner</p>
+    <input type="file" id="file-input" multiple>
+  </div>
+  <div class="progress" id="progress"><div class="progress-bar" id="progress-bar"></div></div>
+  <div class="status" id="status"></div>
+  <script src="uploader.js"></script>
+</body>
+</html>

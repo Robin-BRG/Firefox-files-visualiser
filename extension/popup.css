@@ -7,15 +7,23 @@
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
   width: 500px;
-  min-height: 500px;
-  max-height: 800px;
+  height: 600px;
+  overflow: hidden;
   background: #ffffff;
   color: #1a1a1a;
   transition: background-color 0.3s ease, color 0.3s ease;
+  display: flex;
+  flex-direction: column;
 }
 
 .container {
   padding: 20px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
 header {
@@ -83,6 +91,18 @@ header h1 {
   padding: 6px;
 }
 
+.btn-upload {
+  padding: 6px;
+  cursor: pointer;
+}
+
+.files-list.drag-over {
+  outline: 2px dashed #3b82f6;
+  outline-offset: -4px;
+  background: rgba(59, 130, 246, 0.05);
+  border-radius: 8px;
+}
+
 .storage-bar-container {
   display: flex;
   align-items: center;
@@ -116,6 +136,10 @@ header h1 {
 
 .section {
   margin-bottom: 16px;
+}
+
+#files-section.section {
+  margin-bottom: 0;
 }
 
 .section h2 {
@@ -473,9 +497,17 @@ header h1 {
   box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.1);
 }
 
+#files-section {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
 .files-list {
-  max-height: 450px;
+  flex: 1;
   overflow-y: auto;
+  min-height: 0;
 }
 
 /* Mode Grid */
@@ -1398,5 +1430,135 @@ body.dark-mode .compressed-badge {
 
 body.dark-mode .breadcrumb-search {
   color: #60a5fa;
+}
+
+/* ─── Suggestions IA ─────────────────────────────────────────── */
+
+.btn-suggest {
+  color: #7c3aed;
+}
+.btn-suggest:hover {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+
+.suggestions-panel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  background: #fff;
+  border-bottom: 2px solid #7c3aed;
+  z-index: 100;
+  padding: 12px 16px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+
+.suggestions-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  font-size: 13px;
+  color: #5b21b6;
+  margin-bottom: 8px;
+}
+
+.suggestions-loading {
+  font-size: 12px;
+  color: #6b7280;
+  padding: 8px 0;
+  text-align: center;
+}
+
+.suggestions-empty {
+  font-size: 12px;
+  color: #6b7280;
+  padding: 8px 0;
+  text-align: center;
+}
+
+.suggestion-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 0;
+  border-bottom: 1px solid #f3f4f6;
+  gap: 8px;
+}
+.suggestion-item:last-child {
+  border-bottom: none;
+}
+
+.suggestion-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.suggestion-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: #111827;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.suggestion-reason {
+  font-size: 11px;
+  color: #6b7280;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.suggestion-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.suggestion-score {
+  font-size: 11px;
+  font-weight: 600;
+  color: #7c3aed;
+  background: #ede9fe;
+  padding: 2px 6px;
+  border-radius: 10px;
+}
+
+.btn-sm {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+body.dark-mode .suggestions-panel {
+  background: #1f2937;
+  border-color: #7c3aed;
+}
+body.dark-mode .suggestions-header {
+  color: #a78bfa;
+}
+body.dark-mode .suggestion-name {
+  color: #f9fafb;
+}
+body.dark-mode .suggestion-reason {
+  color: #9ca3af;
+}
+body.dark-mode .suggestion-score {
+  background: #2d1b69;
+  color: #a78bfa;
+}
+body.dark-mode .suggestion-item {
+  border-color: #374151;
+}
+body.dark-mode .btn-suggest {
+  color: #a78bfa;
+}
+body.dark-mode .btn-suggest:hover {
+  background: #2d1b69;
 }
 
